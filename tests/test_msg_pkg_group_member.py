@@ -2,9 +2,10 @@ import os
 import unittest
 import tempfile
 import shutil
-import subprocess
 from unittest.mock import MagicMock
 import lxml.etree as ET
+
+from tests.schema import validate_package_xml_schema
 
 from package_xml_validation.package_xml_validator import (
     PackageXmlValidator,
@@ -17,26 +18,6 @@ class FormatterType(Enum):
     CHECK_ONLY = "check_only"
     NO_AUTO_FILL = "no_auto_fill"
     FULL = "full"
-
-
-def validate_xml_with_xmllint(xml_file):
-    """Validate XML file against the ROS package_format3.xsd schema using xmllint."""
-    schema_url = "http://download.ros.org/schema/package_format3.xsd"
-    try:
-        result = subprocess.run(
-            ["xmllint", "--noout", "--schema", schema_url, xml_file],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            print(f"XML validation error in {xml_file}:\n{result.stderr}")
-            return False
-        return True
-    except FileNotFoundError:
-        print(
-            "Error: xmllint not found. Please ensure it's installed and in your PATH."
-        )
-        return False
 
 
 class TestPackageXmlValidator(unittest.TestCase):
@@ -191,10 +172,10 @@ class TestPackageXmlValidator(unittest.TestCase):
                             self._compare_xml_files_and_print(xml_file, expected_xml),
                             f"XML files do not match: {xml_file} != {expected_xml}",
                         )
-                        # validate the XML file with xmllint
+                        # validate the XML file against package_format3.xsd
                         self.assertTrue(
-                            validate_xml_with_xmllint(xml_file),
-                            f"XML file {xml_file} failed xmllint validation.",
+                            validate_package_xml_schema(xml_file),
+                            f"XML file {xml_file} failed schema validation.",
                         )
 
 

@@ -11,7 +11,13 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    container: ros:jazzy-ros-base
+    strategy:
+      fail-fast: false
+      matrix:
+        rosdistro: [humble, jazzy, lyrical, rolling]
+    # Rolling gets rosdep and Python changes first, so it warns without blocking
+    continue-on-error: ${{ matrix.rosdistro == 'rolling' }}
+    container: ros:${{ matrix.rosdistro }}-ros-base
     steps:
       - name: Check out repository
         uses: actions/checkout@v3
@@ -20,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxml2-dev libxslt-dev
-          sudo apt-get install -y pip
+          sudo apt-get install -y python3-pip
           sudo apt-get install -y python3-rosdep python3-venv
 
       # setup-python builds lack ssl in this container, and pip cannot upgrade Debian packages
@@ -56,7 +62,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-html
+          name: coverage-html-${{ matrix.rosdistro }}
           path: htmlcov
 
       - name: Upload to Codecov
@@ -64,4 +70,5 @@ jobs:
         uses: codecov/codecov-action@v4
         with:
           files: coverage.xml
+          flags: ${{ matrix.rosdistro }}
           verbose: true
