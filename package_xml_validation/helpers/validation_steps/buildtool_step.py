@@ -75,9 +75,7 @@ class BuildToolDependStep(ValidationStep):
         if pkg_type == PackageType.PYTHON_PKG:
             return self._check_python_buildtool(root, pkg_name, active, result)
 
-        required = []
-        if pkg_type == PackageType.CMAKE_PKG:
-            required.append(PackageType.CMAKE_PKG.value)
+        required = [PackageType.CMAKE_PKG.value]
         if is_msg_pkg:
             required.append(PackageType.MSG_PKG.value)
         if all(tool in buildtool for tool in required):
