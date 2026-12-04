@@ -2,33 +2,14 @@ import os
 import unittest
 import tempfile
 import shutil
-import subprocess
 import lxml.etree as ET
+
+from tests.schema import validate_package_xml_schema
 
 from package_xml_validation.package_xml_validator import (
     PackageXmlValidator,
     RosdepValidator,
 )
-
-
-def validate_xml_with_xmllint(xml_file):
-    """Validate XML file against the ROS package_format3.xsd schema using xmllint."""
-    schema_url = "http://download.ros.org/schema/package_format3.xsd"
-    try:
-        result = subprocess.run(
-            ["xmllint", "--noout", "--schema", schema_url, xml_file],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            print(f"XML validation error in {xml_file}:\n{result.stderr}")
-            return False
-        return True
-    except FileNotFoundError:
-        print(
-            "Error: xmllint not found. Please ensure it's installed and in your PATH."
-        )
-        return False
 
 
 class TestPackageXmlValidator(unittest.TestCase):
@@ -166,7 +147,7 @@ class TestPackageXmlValidator(unittest.TestCase):
             # --- 2) Test without --check (check_only=False) ---------------
             #  - For correct files => no changes
             #  - For fail   files => corrected to match `corrected_XX.xml`
-            # Then we verify the final result is valid with xmllint.
+            # Then we verify the final result is valid against package_format3.xsd.
 
             formatter = PackageXmlValidator(
                 check_only=False, verbose=True, check_rosdeps=False
@@ -231,10 +212,10 @@ class TestPackageXmlValidator(unittest.TestCase):
                         f"Missing corrected file {corrected_fname} in test directory."
                     )
 
-            # --- 3) Validate the final file with xmllint + package_format3.xsd ----
+            # --- 3) Validate the final file against package_format3.xsd ----
             # We use the provided helper to ensure the final result is schema-valid.
             self.assertTrue(
-                validate_xml_with_xmllint(final_path),
+                validate_package_xml_schema(final_path),
                 f"The final file {fname} is not valid against package_format3.xsd.",
             )
 
