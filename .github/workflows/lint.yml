@@ -30,15 +30,20 @@ jobs:
             libxml2-utils \
             python3-rosdep \
             python3-pip \
+            python3-venv \
             python-is-python3
 
       - name: Init rosdep
         run: |
           rosdep update
 
+      # pre-commit/action pip-installs into the first python on PATH, and pip cannot upgrade Debian packages
+      - name: Create a venv for pre-commit
+        run: |
+          python3 -m venv --system-site-packages /opt/venv
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+
       - name: Install and Run pre-commit
         uses: pre-commit/action@v3.0.1
-        env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
         with:
           extra_args: --all-files --show-diff-on-failure

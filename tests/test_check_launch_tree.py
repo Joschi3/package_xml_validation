@@ -88,6 +88,13 @@ class TestWhatItFinds(LaunchTreeTestCase):
         self.assertEqual("some_driver", findings[0].package)
         self.assertEqual(FATAL, findings[0].severity)
 
+    def test_a_launch_file_holding_only_comments_reports_nothing(self):
+        pkg = self.package("app", "launch/app.launch.yaml", "# filled in later\n")
+
+        _, findings = check(pkg)
+
+        self.assertEqual([], findings)
+
     def test_a_declared_reference_is_not_a_manifest_finding(self):
         """Still a warning that it is not installed - that part is the workspace's business."""
         pkg = self.package(

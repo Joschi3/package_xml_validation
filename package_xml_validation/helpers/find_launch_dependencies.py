@@ -581,6 +581,8 @@ def _component_edges(path: str, text: str) -> list[Edge]:
         root = yaml.compose(text)
     except yaml.YAMLError:
         return []
+    if root is None:
+        return []
 
     edges: list[Edge] = []
 
