@@ -1,9 +1,9 @@
-"""Tests for the softened ament_python <buildtool_depend> rule.
+"""Tests for the <buildtool_depend> rule of Python packages.
 
 Per the ROS 2 rolling "Creating a package" tutorial, an ament_python
-package.xml does not need to declare <buildtool_depend>ament_python</…>;
-only <export><build_type>ament_python</build_type></export> is required.
-We surface the missing tag as a warning rather than failing validation.
+package.xml declares no <buildtool_depend>; only
+<export><build_type>ament_python</build_type></export> is required.
+ament_python is no rosdep key, so a declared one breaks ``rosdep install``.
 """
 
 import tempfile
@@ -13,6 +13,7 @@ from unittest import mock
 
 import lxml.etree as ET
 
+from package_xml_validation.package_xml_validator import PackageXmlValidator
 from package_xml_validation.helpers.validation_steps import (
     BuildToolDependStep,
     ValidationConfig,
@@ -76,7 +77,11 @@ class TestPythonBuildtoolSoftFinding(unittest.TestCase):
 </package>
 """
 
-    def test_python_pkg_missing_buildtool_is_warning_not_error(self):
+    PYTHON_AMENT_PYTHON_BUILDTOOL = PYTHON_WRONG_BUILDTOOL.replace(
+        "ament_cmake", "ament_python"
+    )
+
+    def test_python_pkg_without_buildtool_is_correct(self):
         pkg = _python_pkg_dir(self.PYTHON_NO_BUILDTOOL)
         root = ET.fromstring(self.PYTHON_NO_BUILDTOOL.encode("utf-8"))
         step = BuildToolDependStep(_config(), formatter=mock.Mock())
@@ -84,7 +89,17 @@ class TestPythonBuildtoolSoftFinding(unittest.TestCase):
         self.assertTrue(result.valid)
         self.assertEqual(result.errors, [])
         self.assertEqual(result.critical_errors, [])
+        self.assertEqual(result.warnings, [])
+
+    def test_python_pkg_ament_python_buildtool_is_warning(self):
+        pkg = _python_pkg_dir(self.PYTHON_AMENT_PYTHON_BUILDTOOL)
+        root = ET.fromstring(self.PYTHON_AMENT_PYTHON_BUILDTOOL.encode("utf-8"))
+        step = BuildToolDependStep(_config(), formatter=mock.Mock())
+        result = step.perform_check(root, str(pkg / "package.xml"))
+        self.assertTrue(result.valid)
+        self.assertEqual(result.errors, [])
         self.assertEqual(len(result.warnings), 1)
+        self.assertIn("ament_python", result.warnings[0])
 
     def test_python_pkg_wrong_buildtool_is_warning_not_error(self):
         pkg = _python_pkg_dir(self.PYTHON_WRONG_BUILDTOOL)
@@ -95,7 +110,7 @@ class TestPythonBuildtoolSoftFinding(unittest.TestCase):
         self.assertEqual(result.errors, [])
         self.assertEqual(len(result.warnings), 1)
 
-    def test_python_pkg_auto_fill_still_inserts(self):
+    def test_python_pkg_auto_fill_inserts_nothing(self):
         pkg = _python_pkg_dir(self.PYTHON_NO_BUILDTOOL)
         root = ET.fromstring(self.PYTHON_NO_BUILDTOOL.encode("utf-8"))
         formatter = mock.Mock()
@@ -103,15 +118,65 @@ class TestPythonBuildtoolSoftFinding(unittest.TestCase):
             _config(check_only=False, auto_fill_missing_deps=True), formatter=formatter
         )
         result = step.perform_check(root, str(pkg / "package.xml"))
-        self.assertTrue(result.changed)
-        formatter.add_buildtool_depends.assert_called_once_with(root, ["ament_python"])
+        self.assertFalse(result.changed)
+        formatter.add_buildtool_depends.assert_not_called()
 
-    def test_python_pkg_no_auto_fill_still_warns(self):
-        """Without --auto-fill-missing-deps and not in check-only mode,
-        we used to emit a critical_error for Python packages. Soft
-        finding now: warning, no critical_error."""
+    def test_python_pkg_auto_fill_removes_ament_python(self):
+        pkg = _python_pkg_dir(self.PYTHON_AMENT_PYTHON_BUILDTOOL)
+        root = ET.fromstring(self.PYTHON_AMENT_PYTHON_BUILDTOOL.encode("utf-8"))
+        formatter = mock.Mock()
+        step = BuildToolDependStep(
+            _config(check_only=False, auto_fill_missing_deps=True), formatter=formatter
+        )
+        result = step.perform_check(root, str(pkg / "package.xml"))
+        self.assertTrue(result.changed)
+        self.assertEqual(root.findall("buildtool_depend"), [])
+        formatter.add_buildtool_depends.assert_not_called()
+
+    def test_python_pkg_auto_fill_keeps_other_and_inactive_buildtools(self):
+        xml = self.PYTHON_AMENT_PYTHON_BUILDTOOL.replace(
+            "  <export>",
+            '  <buildtool_depend condition="$ROS_VERSION == 1">catkin</buildtool_depend>\n'
+            '  <buildtool_depend condition="$ROS_VERSION == 2">ament_cmake_python</buildtool_depend>\n'
+            "  <export>",
+        )
+        pkg = _python_pkg_dir(xml)
+        root = ET.fromstring(xml.encode("utf-8"))
+        step = BuildToolDependStep(
+            _config(check_only=False, auto_fill_missing_deps=True),
+            formatter=mock.Mock(),
+        )
+        with mock.patch.dict("os.environ", {"ROS_VERSION": "2"}):
+            step.perform_check(root, str(pkg / "package.xml"))
+        self.assertEqual(
+            [(e.text, e.get("condition")) for e in root.findall("buildtool_depend")],
+            [
+                ("catkin", "$ROS_VERSION == 1"),
+                ("ament_cmake_python", "$ROS_VERSION == 2"),
+            ],
+        )
+
+    def test_full_run_leaves_a_python_pkg_resolvable_by_rosdep(self):
+        """Regression: --compare-with-cmake --auto-fill-missing-deps used to
+        add <buildtool_depend>ament_python</buildtool_depend>, which
+        ``rosdep install`` cannot resolve."""
         pkg = _python_pkg_dir(self.PYTHON_NO_BUILDTOOL)
-        root = ET.fromstring(self.PYTHON_NO_BUILDTOOL.encode("utf-8"))
+        validator = PackageXmlValidator(
+            check_only=False,
+            check_rosdeps=False,
+            compare_with_cmake=True,
+            auto_fill_missing_deps=True,
+            skip_launch_dep_check=True,
+        )
+        self.assertTrue(validator.check_and_format_files([str(pkg / "package.xml")]))
+        root = ET.parse(str(pkg / "package.xml")).getroot()
+        self.assertEqual(root.findall("buildtool_depend"), [])
+
+    def test_python_pkg_no_auto_fill_only_warns(self):
+        """Without --auto-fill-missing-deps and not in check-only mode, an
+        unneeded buildtool of a Python package is a warning, no critical_error."""
+        pkg = _python_pkg_dir(self.PYTHON_WRONG_BUILDTOOL)
+        root = ET.fromstring(self.PYTHON_WRONG_BUILDTOOL.encode("utf-8"))
         step = BuildToolDependStep(
             _config(check_only=False, auto_fill_missing_deps=False),
             formatter=mock.Mock(),

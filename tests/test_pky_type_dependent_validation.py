@@ -166,18 +166,20 @@ class TestPackageXmlValidator(unittest.TestCase):
                             xml_file,
                         )
                         valid = formatter.check_and_format_files([xml_file])
-                        # Plain Python packages get a soft finding (warning,
-                        # not error) when <buildtool_depend>ament_python</…>
-                        # is missing or wrong — the rolling tutorial's
-                        # generated package.xml omits it entirely. So in
-                        # non-FULL modes these fixtures pass validation.
+                        # A plain Python package needs no <buildtool_depend>,
+                        # as the rolling tutorial's generated package.xml.
+                        # An unneeded one is a warning, so in non-FULL modes
+                        # it passes validation.
+                        is_correct = pkg == "pkg_correct" or (
+                            build_type == "ament_python"
+                            and pkg == "pkg_no_buildtool_depend"
+                        )
                         is_soft_finding = (
                             build_type == "ament_python"
-                            and pkg
-                            in ("pkg_no_buildtool_depend", "pkg_false_buildtool_depend")
+                            and pkg == "pkg_false_buildtool_depend"
                             and type != FormatterType.FULL
                         )
-                        if pkg != "pkg_correct" and not is_soft_finding:
+                        if not is_correct and not is_soft_finding:
                             self.assertFalse(
                                 valid,
                                 f"XML file {xml_file} is expected to be invalid but was valid. (using formatter: {type.value})",
