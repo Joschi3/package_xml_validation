@@ -40,5 +40,7 @@ jobs:
         uses: pre-commit/action@v3.0.1
         env:
           PIP_BREAK_SYSTEM_PACKAGES: 1
+          # pip cannot uninstall Debian's packaging, which newer virtualenv needs to upgrade
+          PIP_IGNORE_INSTALLED: 1
         with:
           extra_args: --all-files --show-diff-on-failure
