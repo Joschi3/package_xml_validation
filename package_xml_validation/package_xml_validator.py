@@ -525,7 +525,7 @@ def main() -> None:
     parser.add_argument(
         "--skip-launch-dep-check",
         action="store_true",
-        help="Skip checking for missing dependencies in launch and test files.",
+        help="Skip checking for missing dependencies in launch, test and RViz config files.",
     )
 
     parser.add_argument(
