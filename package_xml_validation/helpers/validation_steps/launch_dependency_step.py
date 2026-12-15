@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from ..condition_eval import evaluate_condition
 from ..exception_parser import DependencyExceptions
 from ..find_launch_dependencies import scan_files
+from ..find_rviz_dependencies import scan_rviz_files
 from ..formatter.dependency_queries import (
     retrieve_exec_dependencies_with_conditions,
     retrieve_test_dependencies_with_conditions,
@@ -26,8 +28,10 @@ class LaunchDependencyStep(ValidationStep):
 
     Scans ``launch/`` and ``components/`` folders for package references
     (via ``find_launch_dependencies.scan_files``); anything not already
-    in ``<exec_depend>`` is reported. The ``test/`` folder is checked
-    against ``<test_depend>``. The package's own name is excluded.
+    in ``<exec_depend>`` is reported. The plugins and point cloud
+    transports the package's ``.rviz`` files load are checked against
+    ``<exec_depend>`` too. The ``test/`` folder is checked against
+    ``<test_depend>``. The package's own name is excluded.
 
     Honours REP-149 ``condition="…"`` attributes: an inactive manifest
     dependency does not satisfy a launch reference, since the dep won't
@@ -78,8 +82,16 @@ class LaunchDependencyStep(ValidationStep):
         test_deps = self._active_dep_names(
             retrieve_test_dependencies_with_conditions(root)
         )
+        rviz = scan_rviz_files(os.path.dirname(xml_file))
+        result.warnings.extend(rviz.warnings)
         self._validate_folders(
-            result, root, xml_file, ["launch", "components"], exec_deps, "exec_depend"
+            result,
+            root,
+            xml_file,
+            ["launch", "components"],
+            exec_deps,
+            "exec_depend",
+            extra_deps=rviz.packages,
         )
         self._validate_folders(
             result, root, xml_file, ["test"], test_deps, "test_depend"
@@ -106,15 +118,17 @@ class LaunchDependencyStep(ValidationStep):
         launch_folder_names: list[str],
         xml_deps: list[str],
         depend_tag: str,
+        extra_deps: Collection[str] = (),
     ) -> None:
         """Validate (and optionally auto-fill) deps for one folder group."""
         launch_deps = self._extract_launch_deps(xml_file, launch_folder_names)
-        if not launch_deps:
+        referenced = sorted(set(launch_deps) | set(extra_deps))
+        if not referenced:
             return
 
         missing_deps = [
             dep
-            for dep in launch_deps
+            for dep in referenced
             if dep not in xml_deps
             and dep != self.package_name
             and dep not in self.delegated

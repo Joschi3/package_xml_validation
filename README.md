@@ -132,7 +132,9 @@ The on-disk file now matches the **After** snippet above. The exit code is non-z
 
 ### Dependency Integrity
 
-* **Launch File Scanning:** Scans `.py`, `.yaml`, and `.xml` launch files. If a package is used in a launch file but missing from `package.xml`, it adds it as an `<exec_depend>` or `<test_depend>`. Can be disabled with `--skip-launch-dep-check` when launch scanning produces false positives or is not desired for a given package.
+* **Launch File Scanning:** Scans `.py`, `.yaml`, and `.xml` launch files. If a package is used in a launch file but missing from `package.xml`, it adds it as an `<exec_depend>` or `<test_depend>`.
+* **RViz Config Scanning:** Scans the package's `.rviz` files for plugin classes (`Class:`) and point cloud transports (`Transport:`) and checks that the packages providing them are `<exec_depend>`s. Providers are looked up in the pluginlib index on `AMENT_PREFIX_PATH`, so source your workspace for exact results. An unindexed class is assumed to come from the package named by its prefix. `rviz2` covers `rviz_common` and `rviz_default_plugins`.
+  Both scans can be disabled with `--skip-launch-dep-check` when scanning produces false positives or is not desired for a given package.
 * **CMake Synchronization:** Compares `package.xml` against `CMakeLists.txt` to ensure build dependencies match, adding missing entries as `<depend>` or `<test_depend>`. Calls of the form `find_package(<pkg> QUIET)` are treated as optional and skipped. all other forms such as `find_package(<pkg>)`, `find_package(<pkg> REQUIRED)`, and `find_package(<pkg> REQUIRED QUIET)` are enforced in `package.xml`.
 * **Rosdep Validation:** Verifies that your dependency names exist as valid keys in the rosdep database.
 
@@ -243,7 +245,7 @@ package-xml-validator . --compare-with-cmake --auto-fill-missing-deps
 | `--missing-deps-only` | Skips formatting checks; only looks for missing dependencies. |
 | `--ignore-cmake-key KEY` | Treat `find_package(KEY ...)` in `CMakeLists.txt` as not requiring a `package.xml` `<depend>` entry. Repeatable. Merged with the built-in defaults (`Threads`, `OpenMP`, `ament_cmake`). |
 | `--ignore-deps dep1,dep2` | Comma-separated list of dependency names to globally ignore in validation. |
-| `--skip-launch-dep-check` | Skip checking for missing dependencies in launch and test files. |
+| `--skip-launch-dep-check` | Skip checking for missing dependencies in launch, test and RViz config files. |
 | `--exclude-package NAME` | Leave a package alone entirely — neither checked nor rewritten, and it cannot fail the run. Matched against the `<name>` tag, not the directory. Repeatable. |
 | `--ignore-conditions` | Disable evaluation of REP-149 `condition="…"` attributes; every entry is then evaluated regardless of its condition. |
 
